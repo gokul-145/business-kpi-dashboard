@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Subscription Churn Dashboard</title>
+<style>
+:root{--bg:#f6f7f9;--ink:#1b2430;--mute:#5b6675;--line:#d9dee5;--card:#fff;--churn:#d55e00;--keep:#0072b2;--focus:#1b2430}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,'Times New Roman',serif}
+h1,h2,h3,label,button,.kpi small,th,.tag{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+header{padding:28px 20px 8px;max-width:1100px;margin:auto}
+h1{margin:0 0 4px;font-size:1.7rem;letter-spacing:-.01em}
+header p{margin:0;color:var(--mute);max-width:70ch}
+main{max-width:1100px;margin:auto;padding:12px 20px 48px}
+.filters{display:flex;flex-wrap:wrap;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin:12px 0}
+.filters label{display:flex;flex-direction:column;font-size:.8rem;color:var(--mute);gap:4px}
+select,button{font-size:.95rem;padding:7px 10px;border:1px solid #8a94a3;border-radius:6px;background:#fff;color:var(--ink)}
+button{cursor:pointer;align-self:flex-end}
+select:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+.kpi small{display:block;color:var(--mute);font-size:.8rem}
+.kpi b{font:700 1.8rem system-ui,sans-serif;display:block;margin:2px 0}
+.kpi span{font-size:.8rem;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-top:14px}
+section.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+h2{font-size:1rem;margin:0 0 8px}
+.insight{border-left:4px solid var(--keep);padding-left:10px;margin:10px 0 0;color:var(--ink);font-size:.92rem}
+svg{width:100%;height:auto;display:block}
+.legend{display:flex;gap:14px;font:.8rem system-ui;color:var(--mute);margin-bottom:4px}
+.sw{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.sw.c{background:var(--churn)}.sw.k{background:var(--keep)}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{font-size:.78rem;color:var(--mute)}
+.defs,.notes{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-top:14px;font-size:.92rem}
+.defs dt{font-weight:700;font-family:system-ui,sans-serif;margin-top:6px}.defs dd{margin:0;color:var(--mute)}
+.empty{color:var(--mute);font-style:italic;padding:20px 0}
+</style></head><body>
+<header><h1>Subscription churn: who to contact first</h1>
+<p>Interactive view of 15 synthetic customers. Use the filters to compare groups. Findings are descriptive and do not prove cause.</p></header>
+<main>
+<div class="filters" role="group" aria-label="Filters">
+<label>Contract<select id="f-contract"></select></label>
+<label>Tenure<select id="f-tenure"></select></label>
+<label>Payment method<select id="f-pay"></select></label>
+<button id="reset">Reset filters</button>
+<div id="count" aria-live="polite" style="align-self:flex-end;font:.85rem system-ui;color:var(--mute)"></div>
+</div>
+<div class="kpis" id="kpis"></div>
+<div class="grid">
+<section class="card"><h2>Churn rate by contract</h2><div class="legend"><span><i class="sw c"></i>Churned</span><span><i class="sw k"></i>Retained</span></div><div id="c-contract"></div><p class="insight" id="i-contract"></p></section>
+<section class="card"><h2>Churn rate by tenure band</h2><div class="legend"><span><i class="sw c"></i>Churned</span><span><i class="sw k"></i>Retained</span></div><div id="c-tenure"></div><p class="insight" id="i-tenure"></p></section>
+<section class="card"><h2>Monthly revenue lost by payment method</h2><div id="c-pay"></div><p class="insight" id="i-pay"></p></section>
+<section class="card"><h2>Support tickets vs tenure</h2><div class="legend"><span><i class="sw c"></i>Churned (square)</span><span><i class="sw k"></i>Retained (circle)</span></div><div id="c-scatter"></div><p class="insight" id="i-scatter"></p></section>
+</div>
+<section class="card" style="margin-top:14px"><h2>Segment table: contract x subscription</h2><div id="seg"></div><p class="insight" id="i-seg"></p></section>
+<dl class="defs"><h2>KPI definitions</h2>
+<dt>Churn rate</dt><dd>Churned customers divided by customers in the current filter.</dd>
+<dt>Retention rate</dt><dd>1 minus churn rate.</dd>
+<dt>Revenue at risk</dt><dd>Monthly charges of churned customers (revenue already lost per month). Annualised value is that amount x 12. Same units as the dataset (the file does not state a currency).</dd>
+<dt>Tenure KPIs</dt><dd>Average completed months since signup, shown separately for churned and retained customers.</dd></dl>
+<div class="notes"><h2>Data notes</h2>Source: customer_churn_clean.csv (15 rows, no missing, duplicate or impossible values; see the Task 2 cleaning log). Tiny sample: one customer changes a rate by about 7 points. Contract, tenure and tickets overlap, so their separate effects cannot be isolated.
+<br><br><b>Recommendation.</b> Audience: Month-to-Month customers in their first 12 months with 3+ tickets. Decision: contact them first with a retention or contract-upgrade offer. Supporting metric: all 7 Month-to-Month customers churned vs 0 of 8 on longer contracts. Uncertainty: 15 synthetic records, correlation only. Next measurement: 90-day pilot comparing contacted and not-contacted customers.</div>
+</main>
+<script>
+const DATA=[{"CustomerID": "CUST-1001", "TenureMonths": 12, "SubscriptionType": "Basic", "MonthlyCharges": 49.99, "ContractType": "Month-to-Month", "SupportTickets": 3, "PaymentMethod": "Credit Card", "Churned": 1, "TenureBand": "7-12"}, {"CustomerID": "CUST-1002", "TenureMonths": 24, "SubscriptionType": "Pro", "MonthlyCharges": 79.99, "ContractType": "One Year", "SupportTickets": 1, "PaymentMethod": "Bank Transfer", "Churned": 0, "TenureBand": "13-24"}, {"CustomerID": "CUST-1003", "TenureMonths": 6, "SubscriptionType": "Basic", "MonthlyCharges": 49.99, "ContractType": "Month-to-Month", "SupportTickets": 5, "PaymentMethod": "UPI", "Churned": 1, "TenureBand": "0-6"}, {"CustomerID": "CUST-1004", "TenureMonths": 36, "SubscriptionType": "Enterprise", "MonthlyCharges": 149.99, "ContractType": "Two Year", "SupportTickets": 0, "PaymentMethod": "Credit Card", "Churned": 0, "TenureBand": "25+"}, {"CustomerID": "CUST-1005", "TenureMonths": 8, "SubscriptionType": "Pro", "MonthlyCharges": 79.99, "ContractType": "Month-to-Month", "SupportTickets": 4, "PaymentMethod": "Debit Card", "Churned": 1, "TenureBand": "7-12"}, {"CustomerID": "CUST-1006", "TenureMonths": 18, "SubscriptionType": "Basic", "MonthlyCharges": 49.99, "ContractType": "One Year", "SupportTickets": 2, "PaymentMethod": "UPI", "Churned": 0, "TenureBand": "13-24"}, {"CustomerID": "CUST-1007", "TenureMonths": 3, "SubscriptionType": "Basic", "MonthlyCharges": 49.99, "ContractType": "Month-to-Month", "SupportTickets": 6, "PaymentMethod": "Credit Card", "Churned": 1, "TenureBand": "0-6"}, {"CustomerID": "CUST-1008", "TenureMonths": 48, "SubscriptionType": "Enterprise", "MonthlyCharges": 149.99, "ContractType": "Two Year", "SupportTickets": 1, "PaymentMethod": "Bank Transfer", "Churned": 0, "TenureBand": "25+"}, {"CustomerID": "CUST-1009", "TenureMonths": 15, "SubscriptionType": "Pro", "MonthlyCharges": 79.99, "ContractType": "One Year", "SupportTickets": 2, "PaymentMethod": "Credit Card", "Churned": 0, "TenureBand": "13-24"}, {"CustomerID": "CUST-1010", "TenureMonths": 4, "SubscriptionType": "Basic", "MonthlyCharges": 49.99, "ContractType": "Month-to-Month", "SupportTickets": 4, "PaymentMethod": "UPI", "Churned": 1, "TenureBand": "0-6"}, {"CustomerID": "CUST-1011", "TenureMonths": 30, "SubscriptionType": "Enterprise", "MonthlyCharges": 149.99, "ContractType": "Two Year", "SupportTickets": 0, "PaymentMethod": "Credit Card", "Churned": 0, "TenureBand": "25+"}, {"CustomerID": "CUST-1012", "TenureMonths": 14, "SubscriptionType": "Pro", "MonthlyCharges": 79.99, "ContractType": "Month-to-Month", "SupportTickets": 3, "PaymentMethod": "Debit Card", "Churned": 1, "TenureBand": "13-24"}, {"CustomerID": "CUST-1013", "TenureMonths": 22, "SubscriptionType": "Basic", "MonthlyCharges": 49.99, "ContractType": "One Year", "SupportTickets": 1, "PaymentMethod": "Bank Transfer", "Churned": 0, "TenureBand": "13-24"}, {"CustomerID": "CUST-1014", "TenureMonths": 2, "SubscriptionType": "Basic", "MonthlyCharges": 49.99, "ContractType": "Month-to-Month", "SupportTickets": 5, "PaymentMethod": "UPI", "Churned": 1, "TenureBand": "0-6"}, {"CustomerID": "CUST-1015", "TenureMonths": 40, "SubscriptionType": "Enterprise", "MonthlyCharges": 149.99, "ContractType": "Two Year", "SupportTickets": 1, "PaymentMethod": "Credit Card", "Churned": 0, "TenureBand": "25+"}];
+const C={churn:'#d55e00',keep:'#0072b2',ink:'#1b2430',mute:'#5b6675',line:'#d9dee5'};
+const $=id=>document.getElementById(id);
+const bands=['0-6','7-12','13-24','25+'];
+const opts=(k)=>['All',...[...new Set(DATA.map(d=>d[k]))].sort((a,b)=>bands.indexOf(a)-bands.indexOf(b)||String(a).localeCompare(b))];
+[['f-contract','ContractType'],['f-tenure','TenureBand'],['f-pay','PaymentMethod']].forEach(([id,k])=>{
+ const s=$(id);opts(k).forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v==='All'?'All':v+(k==='TenureBand'?' months':'');s.appendChild(o)});s.onchange=render});
+$('reset').onclick=()=>{['f-contract','f-tenure','f-pay'].forEach(i=>$(i).value='All');render()};
+const pct=x=>isFinite(x)?Math.round(x*100)+'%':'n/a';
+const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:NaN;
+const f1=x=>isFinite(x)?x.toFixed(1):'n/a';
+function group(rows,key){const m={};rows.forEach(r=>{(m[r[key]]=m[r[key]]||[]).push(r)});return m}
+function bars(el,rows,key,order){
+ const g=group(rows,key);const keys=(order||Object.keys(g).sort()).filter(k=>g[k]);
+ if(!keys.length){$(el).innerHTML='<p class="empty">No customers match these filters.</p>';return}
+ const W=420,rh=44,H=keys.length*rh+10;let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Stacked bars of churned and retained customers by ${key}">`;
+ const max=Math.max(...keys.map(k=>g[k].length));
+ keys.forEach((k,i)=>{const r=g[k],ch=r.filter(x=>x.Churned).length,kp=r.length-ch,y=i*rh+6,sc=230/max;
+  s+=`<text x="0" y="${y+18}" font-size="12" fill="${C.ink}" font-family="system-ui">${k}</text>`;
+  s+=`<rect x="105" y="${y+4}" width="${ch*sc}" height="22" fill="${C.churn}"/><rect x="${105+ch*sc}" y="${y+4}" width="${kp*sc}" height="22" fill="${C.keep}"/>`;
+  if(ch)s+=`<text x="${105+ch*sc/2}" y="${y+20}" font-size="12" fill="#fff" text-anchor="middle" font-family="system-ui" font-weight="700">${ch}</text>`;
+  if(kp)s+=`<text x="${105+ch*sc+kp*sc/2}" y="${y+20}" font-size="12" fill="#fff" text-anchor="middle" font-family="system-ui" font-weight="700">${kp}</text>`;
+  s+=`<text x="${105+r.length*sc+8}" y="${y+20}" font-size="12" fill="${C.mute}" font-family="system-ui">${pct(ch/r.length)} churn</text>`});
+ $(el).innerHTML=s+'</svg>'}
+function render(){
+ const fc=$('f-contract').value,ft=$('f-tenure').value,fp=$('f-pay').value;
+ const rows=DATA.filter(d=>(fc==='All'||d.ContractType===fc)&&(ft==='All'||d.TenureBand===ft)&&(fp==='All'||d.PaymentMethod===fp));
+ const ch=rows.filter(d=>d.Churned),kp=rows.filter(d=>!d.Churned);
+ $('count').textContent=`${rows.length} of ${DATA.length} customers shown`;
+ const lost=ch.reduce((s,d)=>s+d.MonthlyCharges,0),tot=rows.reduce((s,d)=>s+d.MonthlyCharges,0);
+ const k=(l,v,n)=>`<div class="kpi"><small>${l}</small><b>${v}</b><span>${n}</span></div>`;
+ $('kpis').innerHTML=k('Churn rate',pct(ch.length/rows.length),`${ch.length} of ${rows.length} customers`)+k('Retention rate',pct(kp.length/rows.length),`${kp.length} retained`)+
+  k('Revenue at risk / month',lost.toFixed(2),`${tot?pct(lost/tot):'n/a'} of monthly billing; ${(lost*12).toFixed(0)} per year`)+
+  k('Avg tenure, churned',f1(avg(ch.map(d=>d.TenureMonths)))+' mo','months since signup')+k('Avg tenure, retained',f1(avg(kp.map(d=>d.TenureMonths)))+' mo','months since signup');
+ bars('c-contract',rows,'ContractType',['Month-to-Month','One Year','Two Year']);
+ bars('c-tenure',rows,'TenureBand',bands);
+ // payment revenue lost
+ const gp=group(rows,'PaymentMethod'),pk=Object.keys(gp).sort();
+ if(!pk.length)$('c-pay').innerHTML='<p class="empty">No customers match these filters.</p>';else{
+  const vals=pk.map(p=>gp[p].filter(d=>d.Churned).reduce((s,d)=>s+d.MonthlyCharges,0)),mx=Math.max(...vals,1);
+  let s=`<svg viewBox="0 0 420 ${pk.length*40+10}" role="img" aria-label="Monthly revenue lost by payment method">`;
+  pk.forEach((p,i)=>{const y=i*40+6,w=vals[i]/mx*220;s+=`<text x="0" y="${y+18}" font-size="12" font-family="system-ui" fill="${C.ink}">${p}</text><rect x="105" y="${y+3}" width="${Math.max(w,1)}" height="22" fill="${C.churn}"/><text x="${105+w+8}" y="${y+19}" font-size="12" font-family="system-ui" fill="${C.mute}">${vals[i].toFixed(2)}</text>`});
+  $('c-pay').innerHTML=s+'</svg>'}
+ // scatter
+ if(!rows.length)$('c-scatter').innerHTML='<p class="empty">No customers match these filters.</p>';else{
+  const W=420,H=260,L=40,B=30,mxT=50,mxS=7;let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter of tenure against support tickets">`;
+  for(let t=0;t<=6;t+=2){const y=H-B-(t/mxS)*(H-B-10);s+=`<line x1="${L}" x2="${W-10}" y1="${y}" y2="${y}" stroke="${C.line}"/><text x="${L-6}" y="${y+4}" font-size="11" text-anchor="end" fill="${C.mute}" font-family="system-ui">${t}</text>`}
+  for(let t=0;t<=48;t+=12){const x=L+(t/mxT)*(W-L-10);s+=`<text x="${x}" y="${H-12}" font-size="11" text-anchor="middle" fill="${C.mute}" font-family="system-ui">${t}</text>`}
+  s+=`<text x="${(W+L)/2}" y="${H}" font-size="11" text-anchor="middle" fill="${C.mute}" font-family="system-ui">Tenure (months)</text><text transform="translate(10,${H/2}) rotate(-90)" font-size="11" text-anchor="middle" fill="${C.mute}" font-family="system-ui">Support tickets</text>`;
+  rows.forEach(d=>{const x=L+(d.TenureMonths/mxT)*(W-L-10),y=H-B-(d.SupportTickets/mxS)*(H-B-10);
+   s+=d.Churned?`<rect x="${x-5}" y="${y-5}" width="10" height="10" fill="${C.churn}" opacity=".85"><title>${d.CustomerID}: churned</title></rect>`:`<circle cx="${x}" cy="${y}" r="5.5" fill="${C.keep}" opacity=".85"><title>${d.CustomerID}: retained</title></circle>`});
+  $('c-scatter').innerHTML=s+'</svg>'}
+ // segment table
+ const sg=group(rows.map(d=>({...d,seg:d.ContractType+' / '+d.SubscriptionType})),'seg');
+ const sk=Object.keys(sg).sort((a,b)=>sg[b].filter(x=>x.Churned).length/sg[b].length-sg[a].filter(x=>x.Churned).length/sg[a].length||sg[b].length-sg[a].length);
+ $('seg').innerHTML=sk.length?`<table><tr><th>Segment</th><th>Customers</th><th>Churned</th><th>Churn rate</th><th>Monthly revenue lost</th></tr>${sk.map(s=>{const r=sg[s],c=r.filter(x=>x.Churned);return `<tr><td>${s}</td><td>${r.length}</td><td>${c.length}</td><td>${pct(c.length/r.length)}</td><td>${c.reduce((a,x)=>a+x.MonthlyCharges,0).toFixed(2)}</td></tr>`}).join('')}</table>`:'<p class="empty">No customers match these filters.</p>';
+ // insights
+ const rate=a=>a.length?a.filter(x=>x.Churned).length/a.length:NaN;
+ const gc=group(rows,'ContractType');
+ $('i-contract').textContent=rows.length?`Month-to-Month: ${pct(rate(gc['Month-to-Month']||[]))} churn; One Year: ${pct(rate(gc['One Year']||[]))}; Two Year: ${pct(rate(gc['Two Year']||[]))} (n/a means no customers in this filter). Contract type is the sharpest divide in this sample.`:'Adjust filters to see results.';
+ const gt=group(rows,'TenureBand');
+ $('i-tenure').textContent=rows.length?`Churn is concentrated in the first year (0-12 months: ${pct(rate([...(gt['0-6']||[]),...(gt['7-12']||[])]))}; 25+ months: ${pct(rate(gt['25+']||[]))}). Early-life customers are the priority window.`:'Adjust filters to see results.';
+ $('i-pay').textContent=rows.length?`Lost revenue is ${lost.toFixed(2)} per month. UPI and debit card customers churn more often here, but payment method also overlaps with plan and contract, so it is a flag to investigate, not a cause.`:'Adjust filters to see results.';
+ $('i-scatter').textContent=rows.length?`Churned customers sit at low tenure and high ticket counts (avg ${f1(avg(ch.map(d=>d.SupportTickets)))} tickets vs ${f1(avg(kp.map(d=>d.SupportTickets)))} for retained). This is a correlation; tickets may be a symptom of dissatisfaction, not its cause.`:'Adjust filters to see results.';
+ $('i-seg').textContent=rows.length?'Rows are sorted by churn rate. Month-to-Month Basic is the largest high-churn segment, so it is the first group to contact.':'Adjust filters to see results.';
+}
+render();
+</script></body></html>
